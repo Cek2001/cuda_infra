@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "measurement_type": "synthetic_example",
+  "benchmark": "vector_add",
+  "variant": "example_only_not_measured",
+  "hardware": {"gpu_name": "fictional_example_gpu", "gpu_count": 1},
+  "workload": {"n": 1048576, "dtype": "float32"},
+  "timing_scope": "kernel_only",
+  "unit": "ms",
+  "samples": [0.1, 0.11, 0.09, 0.1, 0.105],
+  "bytes_per_sample": 12582912,
+  "work_units_per_sample": 1048576,
+  "correctness": {"passed": true, "max_abs_error": 0.0, "atol": 0.00001, "rtol": 0.0},
+  "metadata": {
+    "environment_id": "synthetic_example_not_an_actual_environment",
+    "git_commit": "not_measured",
+    "seed": 0,
+    "warning": "Synthetic numbers solely for testing. Never cite as A100 measurements."
+  }
+}
