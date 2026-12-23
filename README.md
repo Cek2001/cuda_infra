@@ -62,10 +62,12 @@ python3 scripts/capture_env.py --output results/local-env.json
 | [作品与面试](docs/04-projects-and-interviews.md) | 项目如何形成可验证的求职材料 |
 | [性能实验规范](docs/05-performance-method.md) | 怎么避免虚假加速、怎么复现与比较 |
 | [资源地图](docs/06-source-map.md) | AIInfraGuide、官方文档、CUTLASS / NCCL / DeepInfer 怎么用 |
+| [GPU vs DSA 架构对照](docs/09-gpu-vs-dsa-architecture.md) | A100 / L40S / H100 / B200（TMA / WGMMA / UMMA）与通用加速器对照及迁移边界 |
+| [云卡租用与学习指南](docs/10-cloud-gpu-and-study-guide.md) | Modal / RunPod / Vast.ai / Lambda 选型、独立 VM 与 `ncu` 限制、读码方法与公开教程 |
 | [进度看板](PROGRESS.md) | 勾选验收项，记录下一步 |
 | `labs/` | 已提供的可执行 starter 与后续自己实现的实验 |
 | `scripts/`, `tests/` | CPU 可测试的环境记录和结果校验工具 |
-| `templates/` | 实验、每周复盘和面试讲述模板 |
+| `templates/` | 实验、每周复盘、面试讲述模板与 [Modal 远程 CUDA 模板](templates/modal_cuda_lab.py) |
 | `notes/` | 个人笔记，默认不跟踪草稿 |
 | `results/` | 本地原始输出，默认不进入 Git |
 | `third_party/` | 本地拉取官方仓库，默认不进入 Git |
