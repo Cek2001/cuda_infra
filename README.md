@@ -64,6 +64,7 @@ python3 scripts/capture_env.py --output results/local-env.json
 | [资源地图](docs/06-source-map.md) | AIInfraGuide、官方文档、CUTLASS / NCCL / DeepInfer 怎么用 |
 | [GPU vs DSA 架构对照](docs/09-gpu-vs-dsa-architecture.md) | A100 / L40S / H100 / B200（TMA / WGMMA / UMMA）与通用加速器对照及迁移边界 |
 | [云卡租用与学习指南](docs/10-cloud-gpu-and-study-guide.md) | Modal / RunPod / Vast.ai / Lambda 选型、独立 VM 与 `ncu` 限制、读码方法与公开教程 |
+| [片上多级归约与对齐案例笔记](docs/11-scratchpad-reduction-and-tiling-case-study.md) | 多轮归约 Ping-Pong 消重、Workspace 预算单调性证明、128 B 搬运对齐及 CUDA 对照 |
 | [进度看板](PROGRESS.md) | 勾选验收项，记录下一步 |
 | `labs/` | 已提供的可执行 starter 与后续自己实现的实验 |
 | `scripts/`, `tests/` | CPU 可测试的环境记录和结果校验工具 |
