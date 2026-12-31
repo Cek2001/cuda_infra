@@ -32,6 +32,8 @@
 
 ## 今天就开始：第一次 4 小时
 
+第一次接触 CUDA 可以先做 [第一课：线程索引与数据流](docs/07-first-session.md)。其中的 CPU 索引练习无需 GPU，完成后再接本节的编译、正确性和计时任务。
+
 1. **0:00–0:35**：做 [起点自测](docs/00-assessment.md)，标出 Python、PyTorch、CUDA 缺口。
 2. **0:35–1:05**：确认 A100 的显存、形态、拓扑、驱动和使用权限。参考 [环境与资源规则](docs/01-environment-and-safety.md)。
 3. **1:05–2:25**：阅读并编译 [vector-add 入门实验](labs/01-vector-add/README.md)，运行小尺寸与不整齐尺寸；无 GPU 时先完成 CPU 检查和代码走读。
@@ -49,7 +51,7 @@ python3 scripts/results.py summarize benchmarks/examples/vector_add.synthetic.js
 python3 scripts/capture_env.py --output results/local-env.json
 ```
 
-`benchmarks/examples` 是**合成示例数据**，用于测试工具，不是 A100 实测。CUDA starter 已提供，但本仓库初始化环境没有 GPU / nvcc，**未编译、未执行任何 CUDA 或推理性能实验**。详见 [验证记录](VALIDATION.md)。
+`benchmarks/examples` 是**合成示例数据**，用于测试工具，不是 A100 实测。2026-11-05 已在 A100 80GB PCIe 上通过 vector-add 编译、正确性、内存检查和 GPU 断点验证；尚未执行推理框架实验。详见 [CUDA 调试入口](docs/08-cuda-debug.md) 和 [验证记录](VALIDATION.md)。
 
 ## 导航
 
@@ -65,6 +67,9 @@ python3 scripts/capture_env.py --output results/local-env.json
 | [GPU vs DSA 架构对照](docs/09-gpu-vs-dsa-architecture.md) | A100 / L40S / H100 / B200（TMA / WGMMA / UMMA）与通用加速器对照及迁移边界 |
 | [云卡租用与学习指南](docs/10-cloud-gpu-and-study-guide.md) | Modal / RunPod / Vast.ai / Lambda 选型、独立 VM 与 `ncu` 限制、读码方法与公开教程 |
 | [片上多级归约与对齐案例笔记](docs/11-scratchpad-reduction-and-tiling-case-study.md) | 多轮归约 Ping-Pong 消重、Workspace 预算单调性证明、128 B 搬运对齐及 CUDA 对照 |
+| [实习全周期知识总复盘](docs/12-internship-knowledge-synthesis.md) | 2026 年 9–12 月底层算子、数值精度、片上存储、融合归因、架构对照与评测排障七大模块脱敏总汇 |
+| [实习核心案例改动过程与叙事](docs/13-internship-case-narratives.md) | 六大主战案例的症状、弯路定位、具体改动、方案取舍、严格口径结果与高频追问纪律 |
+| [返校两周：论文与知识消化方案](docs/14-two-week-thesis-and-digestion-plan.md) | 论文主线 70% + 每日 60–90 分钟知识消化与 CUDA 迁移计划（含 10 道闭卷自检题） |
 | [进度看板](PROGRESS.md) | 勾选验收项，记录下一步 |
 | `labs/` | 已提供的可执行 starter 与后续自己实现的实验 |
 | `scripts/`, `tests/` | CPU 可测试的环境记录和结果校验工具 |
