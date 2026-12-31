@@ -4,6 +4,17 @@
 
 > 脱敏与安全声明：本文严格遵循本仓库安全约定，所有案例均已抽象为通用体系结构与软件工程原理，不含公司名称、内部芯片型号、专有指令/库名、源码原文、内部链接、工单编号或机密性能数据。具体案例的改动过程、弯路细节与面试口径见配套篇 [实习核心案例改动过程与叙事](13-internship-case-narratives.md)；两周消化日程见 [返校两周学习方案](14-two-week-thesis-and-digestion-plan.md)；专题推导可交叉阅读 [片上多级归约与对齐案例笔记](11-scratchpad-reduction-and-tiling-case-study.md) 与 [GPU vs DSA 架构对照](09-gpu-vs-dsa-architecture.md)。
 
+### 阅读术语一秒速查（避免脱敏后绕脑子）
+
+| 本文常用说法 | 直观物理含义 | NVIDIA CUDA 对应物 |
+|---|---|---|
+| **片上私有缓存 / 单核片上缓冲**（`onchip_buf`、`MAX_ONCHIP_BYTES`） | 单核私有、代码手动管理的高速片上内存（放激活/中间结果） | Shared Memory（`__shared__`） |
+| **片上权值缓冲** | 单核内专门存放权值/矩阵操作数的高速片上内存 | SMEM / Blackwell 专用 `TMEM` |
+| **Cluster 共享 SRAM** | 同簇（Cluster）多个计算核共享的片上大缓冲 | Hopper Cluster DSMEM |
+| **主存 / 显存（HBM）** | 片外大容量显存，搬运延迟最高 | Global Memory（HBM） |
+| **异步搬运 / 分块搬运（DMA / Tiling）** | 独立硬件搬运与多维变形引擎 | `cp.async` / Hopper TMA |
+| **异步双队列并行** | 同一核内「矩阵流水」与「向量流水」拆成双队列乱序重叠 | Hopper Warp Specialization + Ping-Pong |
+
 ## 总览：四个月沉淀的七大能力域
 
 按技术栈从下到上，实习期间接触和解决的问题可以收敛为七条主线：

@@ -3,6 +3,8 @@
 本文围绕「融合 Bias + 激活 + GLU 反向算子（`bias_activation_glu_backward`）」的两类典型底层工程问题，拆解代码为什么这样写：一是多轮片上向量归约中的源/目标缓冲重叠（Undefined Behavior）与零冗余 Ping-Pong 改造，二是宿主侧（Host）`workspace` 查询与执行路径的预算一致性证明，三是新架构下搬运粒度从 64 B 放宽至 128 B 的对齐优化，并给出到 NVIDIA CUDA 的迁移对照。
 
 > 说明：本文遵循本仓库安全约定，已做脱敏与抽象处理，仅保留通用体系结构原理、数学推导与教学用伪代码，不包含内部代码原文、路径、链接或具体机密规格。
+>
+> **术语一秒速记**：文中的「**单核片上缓冲**（`onchip_base` / 上限 `MAX_ONCHIP_BYTES`）」指单个计算核私有、由代码手动管理的高速片上内存（类比 CUDA 的 Shared Memory）；「**共享 SRAM**」指同簇多核共享的片上缓存（类比 Hopper Cluster DSMEM）；「**外存 / 主存**」指片外 HBM（类比 Global Memory）。
 
 ## 1. 背景：算子在算什么，为什么需要多轮归约
 
@@ -10,7 +12,7 @@
 
 求 `grad_bias` 的数学本质非常简单：先把每个分块内形状为 `[m, n]` 的中间梯度沿 `m` 维求和压成 `[1, n]`，再跨所有 `m` 分块累加。
 
-在显式片上缓存（Scratchpad）架构上，单条向量归约指令（例如 `sumpool` 类池化求和原语）通常对单次归约窗口高度存在硬件上限 `kernel_limit`（本案例中常见为 `32` 行；当剩余行数不足 `32` 时常按 `4` 对齐或直接取剩余行数）。因此，只要块内行数 `m > 32`，一次归约吃不完，必须写一个递归/迭代循环，每轮把 `[h, n]` 压成 `[ceil(h / 32), n]`，直到 `h == 1` 为止：
+在显式管理片上内存的加速器架构上，单条向量归约指令（例如 `sumpool` 类池化求和原语）通常对单次归约窗口高度存在硬件上限 `kernel_limit`（本案例中常见为 `32` 行；当剩余行数不足 `32` 时常按 `4` 对齐或直接取剩余行数）。因此，只要块内行数 `m > 32`，一次归约吃不完，必须写一个递归/迭代循环，每轮把 `[h, n]` 压成 `[ceil(h / 32), n]`，直到 `h == 1` 为止：
 
 ```text
 第 1 轮：[m, n]               ---> [ceil(m / 32), n]
@@ -115,7 +117,7 @@ T *recursiveReducePingPong(T *buf_a, T *buf_b, const T *src,
 修改片上归约最怕的事情，是简单粗暴地把整个输入区翻倍，把单次分块行数 `m` 砍小导致外存（HBM / GDRAM）搬运次数飙升。这里的布局思路很干净：
 
 - **`buf_a`（复用槽，0 增量）**：复用了 `grad_output` 在片上占用的槽位。执行 `grad_bias` 归约时，`grad_output` 已经被前一步的激活反向消费完毕，该槽位处于空闲状态，直接复用不增加任何片上预算。
-- **`buf_b`（新增 1 块 `m * n` 归约 scratch）**：紧跟在主循环双缓冲（Ping-Pong）区之后，即 `nram_reduce_aux = scratchpad_base + 2 * pingpong_offset`。
+- **`buf_b`（新增 1 块 `m * n` 归约临时缓冲）**：紧跟在主循环双缓冲（Ping-Pong）区之后，即 `reduce_aux_buf = onchip_base + 2 * pingpong_offset`。
 - **容量充足性**：每轮归约输出最多 `ceil(h / 32)` 行，而 `ceil(h / 32) * n <= m * n`，因此 `buf_a` 与 `buf_b` 各占 1 个 `m * n` 块在所有轮次都绝对够装。
 
 示意图如下：
@@ -124,10 +126,10 @@ T *recursiveReducePingPong(T *buf_a, T *buf_b, const T *src,
 |<-------------- 主循环 Ping-Pong 区 (2 * pingpong_offset) -------------->|<-- buf_b -->|<-- 激活常数表 -->|
 |  Ping 槽 (4*mn + 4*n，含可复用的 buf_a) |  Pong 槽 (4*mn + 4*n)           |   1 * mn    |   2~3 * mn      |
 |                                                                         ^             ^                  |
-|                                                 scratchpad + 2*pp_off --+             +-- 须确认不碰撞 ---+
+|                                               onchip_base + 2*pp_off ---+             +-- 须确认不碰撞 ---+
 ```
 
-> 核对要点（回看源码时重点验证）：确认激活常数表（2 块或 3 块 `mn`）是从片上尾部倒排，或者偏移在 `buf_b` 之后，确保 `buf_b` 与激活常数表地址绝不重叠，且全量满足 `(8 + aux) * mn + 8 * n <= MAX_SCRATCHPAD_SIZE`。
+> 核对要点（回看源码时重点验证）：确认激活常数表（2 块或 3 块 `mn`）是从片上尾部倒排，或者偏移在 `buf_b` 之后，确保 `buf_b` 与激活常数表地址绝不重叠，且全量满足 `(8 + aux) * mn + 8 * n <= MAX_ONCHIP_BYTES`（单核片上缓冲上限）。
 
 ## 4. 改法二：Host 侧 `workspace` 预算一致性怎么证明（最容易推反的坑）
 
@@ -146,14 +148,14 @@ T *recursiveReducePingPong(T *buf_a, T *buf_b, const T *src,
 判定条件写成数学公式就是：
 
 ```text
-nram_need = (8 + aux) * n_bytes_align
-checkSplitM = (nram_need <= nram_size)
+onchip_need = (8 + aux) * n_bytes_align
+checkSplitM = (onchip_need <= onchip_capacity)
 ```
 
 从这个公式可以严格推出单调性：
 
-- **`aux` 越小** → `nram_need` 越小 → **越容易满足 `nram_need <= nram_size`** → **越倾向 `splitM`（越可能申请非零 `workspace`）**。
-- **`aux` 越大** → `nram_need` 越大 → **越不容易 `splitM`** → 越可能返回 `workspace = 0`。
+- **`aux` 越小** → `onchip_need` 越小 → **越容易满足 `onchip_need <= onchip_capacity`** → **越倾向 `splitM`（越可能申请非零 `workspace`）**。
+- **`aux` 越大** → `onchip_need` 越大 → **越不容易 `splitM`** → 越可能返回 `workspace = 0`。
 
 ### 4.2 Query 与 Exec 的取值与安全不等式
 
@@ -181,13 +183,13 @@ checkSplitM = (nram_need <= nram_size)
 回看红区源码时，只需花 10 秒核对执行入口的 workspace 硬校验行（如 `has_bias == false` 时是否跳过 workspace 校验且不使用 workspace）：
 
 - 如果 `!has_bias` 完全不用也不校验 workspace，那么 `aux_query = 3` 逻辑 100% 闭环；
-- 如果 `!has_bias` 在 `splitM` 下也会校验或使用 workspace，则在 `nram_size / 11 < n_bytes_align <= nram_size / 10` 区间会漏报，需要把 `aux_query` 保留为 `2`。
+- 如果 `!has_bias` 在 `splitM` 下也会校验或使用 workspace，则在 `onchip_capacity / 11 < n_bytes_align <= onchip_capacity / 10` 区间会漏报，需要把 `aux_query` 保留为 `2`。
 
 ## 5. 改法三：搬运宽度 `n0` 从 64 B 提至 128 B 的对齐优化
 
 新架构取消了非配表 `tiling` 指令单次连续宽度 `n0 <= 64 B` 的旧限制，并将指令打满吞吐的对齐粒度从 **64 B** 提升到 **128 B**。
 
-- **改动极小但必须做架构门控**：仅在架构号 `> 600` 时将搬运宽度宏（例如 `ONE_LINE`）从 `64` 提为 `128`，旧架构保持 `64` 不变；主要作用于低精度加载并转 FP32 的 `sram -> scratchpad` 搬运路径（FP16→FP32、BF16→FP32），而原生 FP32 走普通异步拷贝不受影响。
+- **改动极小但必须做架构门控**：仅在架构号 `> 600` 时将搬运宽度宏（例如 `ONE_LINE`）从 `64` 提为 `128`，旧架构保持 `64` 不变；主要作用于低精度加载并转 FP32 的「共享 SRAM → 单核片上缓冲」搬运路径（FP16→FP32、BF16→FP32），而原生 FP32 走普通异步拷贝不受影响。
 - **为什么实测端到端变化不明显**：在 39 条大 shape 基准用例（约 763–1855 μs）上交错实测，0/39 回退、整体持平。原因是该算子的端到端时间以向量激活与乘加计算（Compute）为主，搬运（Tiling）指令级提速被计算段掩盖，属于典型的**非瓶颈段指令对齐适配**；而小功能用例（2–17 μs）本身受启动与噪声主导，必须在大 shape 上交错采样才能避免误判。
 
 ## 6. 迁移到 NVIDIA CUDA：哪些思维可以直接复用
@@ -207,7 +209,7 @@ checkSplitM = (nram_need <= nram_size)
 下次打开源码复盘时，可以按下面 5 步快速过一遍：
 
 1. 追一遍 `recursiveSumpool` 的 `m = 1`、`m = 32`、`m = 33`、`m = 64`、`m = 1025` 五个输入，手算每轮 `repeat_s`、`remain_s`、`cur_src`、`cur_dst` 和最终返回指针。
-2. 对照宿主侧实现里的 `nram_need`、`checkSplitM`、以及执行侧 workspace 硬校验，亲自确认 `!has_bias && mode == SILU` 是否真的无需 workspace。
-3. 在 `biasActivationGluBackwardImpl` 里把 `pingpong` 区、`buf_b`（`nram_reduce_aux`）和尾部激活常数表的首尾字节偏移全部写到纸上，验证三段区间两两不交且总和 `<= MAX_SCRATCHPAD_SIZE`。
+2. 对照宿主侧实现里的片上需求计算（`onchip_need`）、`checkSplitM` 以及执行侧 workspace 硬校验，亲自确认 `!has_bias && mode == SILU` 是否真的无需 workspace。
+3. 在 `biasActivationGluBackwardImpl` 里把 `pingpong` 区、`buf_b`（`reduce_aux_buf`）和尾部激活常数表的首尾字节偏移全部写到纸上，验证三段区间两两不交且总和 `<= MAX_ONCHIP_BYTES`（单核片上缓冲上限）。
 4. 检查 `ONE_LINE`（64 vs 128）是否只影响了支持 128 B 的搬运路径，有没有顺带改变尾块判断或普通搬运指令的对齐假设。
 5. 思考一个延伸问题：如果在 CUDA 上写同一个 `bias_activation_glu_backward`（输入 `[M, N]`），`N` 很大 vs `N` 很小时，你会怎么设计 `blockDim`、Shared Memory 复用和跨 Block 归约（`atomicAdd` vs 两阶段 Split-M Workspace）？
