@@ -2,7 +2,9 @@
 
 目标：看懂执行与内存模型、可靠报错、分清 kernel 时间与端到端时间。这个 starter 不以“最优性能”为目标。
 
-**状态：代码已提供；创建仓库的环境没有 nvcc / GPU，尚未编译或运行。** 首次执行必须在已分配的 CUDA 环境完成。
+**状态：2026-11-05 已在 A100 80GB PCIe / CUDA 13.3 上通过 release/debug 编译、9 个尺寸正确性、memcheck/initcheck 和 GPU 断点验证。** 操作入口见 [CUDA 调试说明](../../docs/08-cuda-debug.md)；实际执行须在已分配的 CUDA 环境内完成。
+
+初学者先看 [第一课](../../docs/07-first-session.md)，可运行 `python3 labs/01-vector-add/trace_indices.py` 在 CPU 上观察线程索引分配；它不执行 CUDA，也不测量性能。
 
 ## 编译与运行
 
