@@ -208,6 +208,6 @@ checkSplitM = (nram_need <= nram_size)
 
 1. 追一遍 `recursiveSumpool` 的 `m = 1`、`m = 32`、`m = 33`、`m = 64`、`m = 1025` 五个输入，手算每轮 `repeat_s`、`remain_s`、`cur_src`、`cur_dst` 和最终返回指针。
 2. 对照宿主侧实现里的 `nram_need`、`checkSplitM`、以及执行侧 workspace 硬校验，亲自确认 `!has_bias && mode == SILU` 是否真的无需 workspace。
-3. 在 `biasActivationGluBackwardImpl` 里把 `pingpong` 区、`buf_b`（`nram_reduce_aux`）和尾部激活常数表的首尾字节偏移全部写到纸上，验证三段区间两两不交且总和 `<= MAX_NRAM_SIZE`。
+3. 在 `biasActivationGluBackwardImpl` 里把 `pingpong` 区、`buf_b`（`nram_reduce_aux`）和尾部激活常数表的首尾字节偏移全部写到纸上，验证三段区间两两不交且总和 `<= MAX_SCRATCHPAD_SIZE`。
 4. 检查 `ONE_LINE`（64 vs 128）是否只影响了支持 128 B 的搬运路径，有没有顺带改变尾块判断或普通搬运指令的对齐假设。
 5. 思考一个延伸问题：如果在 CUDA 上写同一个 `bias_activation_glu_backward`（输入 `[M, N]`），`N` 很大 vs `N` 很小时，你会怎么设计 `blockDim`、Shared Memory 复用和跨 Block 归约（`atomicAdd` vs 两阶段 Split-M Workspace）？
